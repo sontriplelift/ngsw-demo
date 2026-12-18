@@ -4,6 +4,16 @@ importScripts('./ngsw-worker.js');
 (function () {
   'use strict';
 
+  self.addEventListener('push', event => {
+    const data = event.data.json();
+    event.waitUntil(
+      self.registration.showNotification(
+        data.notification.title,
+        data.notification.options || data.notification
+      )
+    );
+  });
+
   // Thêm handler tuỳ chỉnh khi người dùng click vào notification
   self.addEventListener('notificationclick', (event) => {
     console.log('Custom notification click handler');
