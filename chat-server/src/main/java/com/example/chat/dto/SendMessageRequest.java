@@ -1,4 +1,4 @@
-package com.example.chat.message;
+package com.example.chat.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;

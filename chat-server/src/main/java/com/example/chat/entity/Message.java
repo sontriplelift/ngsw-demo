@@ -1,4 +1,4 @@
-package com.example.chat.message;
+package com.example.chat.entity;
 
 import java.time.Instant;
 

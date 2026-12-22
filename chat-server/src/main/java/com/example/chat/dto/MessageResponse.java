@@ -1,8 +1,8 @@
-package com.example.chat.message;
+package com.example.chat.dto;
 
 import java.time.Instant;
 
-public record MessageDto(
+public record MessageResponse(
   Long id,
   String content,
   String roomId,
