@@ -3,6 +3,7 @@ package com.example.chat.service;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,13 +18,16 @@ public class MessageService {
 
   private final MessageRepository messageRepository;
   private final MessageMapper messageMapper;
+  private final SimpMessagingTemplate simpMessagingTemplate;
 
   public MessageService(
     MessageRepository messageRepository,
-    MessageMapper messageMapper
+    MessageMapper messageMapper,
+    SimpMessagingTemplate simpMessagingTemplate
   ) {
     this.messageRepository = messageRepository;
     this.messageMapper = messageMapper;
+    this.simpMessagingTemplate = simpMessagingTemplate;
   }
 
   @Transactional
@@ -37,10 +41,19 @@ public class MessageService {
 
     // Tạo Message, save, map sang DTO
     Message savedMessage = messageRepository.save(messageMapper.toEntity(roomId, req));
-    return messageMapper.toResponse(savedMessage);
+
+    MessageResponse messageResponse = messageMapper.toResponse(savedMessage);
+
+    // Broadcast cho các Client trong room
+    simpMessagingTemplate.convertAndSend(
+        "/topic/rooms/" + roomId,
+        messageResponse
+    );
+
+    return messageResponse;
   }
 
-  @Transactional(readonly = true)
+  @Transactional(readOnly = true)
   public List<MessageResponse> history(String roomId) {
     return messageRepository.findTop50ByRoomIdOrderByCreatedAtDesc(roomId)
       .reversed()
