@@ -246,8 +246,27 @@
       <h1>Hello, {{ title() }}</h1>
       <p>Congratulations! Your app is running. 🎉</p>
       <button (click)="showNotification()">
-        Test Notification
+        Test Notification Service Worker
       </button>
+
+      <input
+        type="text"
+        [value]="message()"
+        (input)="message.set($any($event.target).value)"
+      />
+
+      <button (click)="sendMessage()">Send</button>
+
+      <ul>
+        @for (item of listMessages(); track item.clientId) {
+          <li>
+            <div>{{ item.createdAt }}</div>
+            <div>{{ item.sender }}</div>
+            <div>{{ item.content }}</div>
+          </li>
+        }
+      </ul>
+
     </div>
     <div class="divider" role="separator" aria-label="Divider"></div>
     <div class="right-side">

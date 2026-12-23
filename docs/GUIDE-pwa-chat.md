@@ -251,10 +251,12 @@ client SEND /app/rooms/general/send ─► @MessageMapping ─► MessageService
      @Override
      public void configureMessageBroker(MessageBrokerRegistry registry) {
        registry.setApplicationDestinationPrefixes("/app");
-       registry.enableSimpleBroker("/topic");
+       // /topic: broadcast cho cả phòng; /queue: tin riêng cho từng client (dùng cho @SendToUser)
+       registry.enableSimpleBroker("/topic", "/queue");
      }
    }
    ```
+   Nếu thiếu `"/queue"`, mọi tin gửi tới `/user/queue/...` sẽ bị broker **bỏ qua mà không báo lỗi gì**.
 2. `message/ChatStompController.java`:
    ```java
    @MessageMapping("/rooms/{roomId}/send")
@@ -265,6 +267,23 @@ client SEND /app/rooms/general/send ─► @MessageMapping ─► MessageService
 3. Chuyển phần broadcast vào `MessageService.send` (dùng `SimpMessagingTemplate.convertAndSend("/topic/rooms/" + roomId, dto)`). Như vậy tin gửi qua REST hay qua STOMP đều được broadcast.
 
    **Câu hỏi để tự suy nghĩ:** nếu `clientId` bị trùng thì có nên broadcast lại không?
+4. Trả lỗi về cho đúng client đã gửi. Khi `@Valid` thất bại, mặc định Spring chỉ ghi log. Thêm vào `ChatStompController`:
+   ```java
+   @MessageExceptionHandler(MethodArgumentNotValidException.class)
+   @SendToUser("/queue/errors")
+   public WebSocketErrorResponse handleValidation(MethodArgumentNotValidException ex) {
+     // TODO: lấy message từ ex.getBindingResult()
+   }
+
+   @MessageExceptionHandler
+   @SendToUser("/queue/errors")
+   public WebSocketErrorResponse handleOther(Exception ex) {
+     // TODO: log ex, trả về lỗi chung "lỗi hệ thống"
+   }
+   ```
+   - Import `org.springframework.messaging.handler.annotation.support.MethodArgumentNotValidException`. Đây là **class khác** với class cùng tên của Spring MVC.
+   - Không cần đăng nhập: khi không có user, `@SendToUser` dùng session id của kết nối WebSocket để gửi về đúng tab đã gửi tin.
+   - Trong tab Network vẫn thấy frame `SEND` với `content` rỗng là bình thường. Đó là frame client gửi đi, còn validation chạy ở server. Lỗi sẽ quay về thành một frame `MESSAGE` với `destination:/user/queue/errors`.
 
 ### Việc cần làm (chat-ui)
 
@@ -279,10 +298,35 @@ client SEND /app/rooms/general/send ─► @MessageMapping ─► MessageService
      "/ws":  { "target": "http://localhost:8080", "secure": false, "ws": true }
    }
    ```
-   Trong `angular.json`, ở `architect.serve`, thêm `"options": { "proxyConfig": "proxy.conf.json" }`.
+   Trong `angular.json`, ở `architect.serve`, thêm `"options"` **cùng cấp** với `"configurations"` (không phải bên trong nó):
+   ```json
+   "serve": {
+     "builder": "@angular/build:dev-server",
+     "options": { "proxyConfig": "proxy.conf.json" },
+     "configurations": { ... }
+   }
+   ```
+   Proxy config chỉ được đọc lúc `ng serve` khởi động. Sửa `angular.json` hoặc `proxy.conf.json` xong phải **dừng và chạy lại `ng serve`**.
+
+   Luồng proxy khi chạy `ng serve` (port 4200):
+   ```
+   Trình duyệt ──► localhost:4200 (ng serve / Vite)
+                     ├─ /api/**  ─► chuyển tiếp HTTP tới localhost:8080
+                     ├─ /ws      ─► "ws": true: chuyển tiếp bước Upgrade và giữ đường ống 2 chiều tới :8080/ws
+                     └─ còn lại  ─► trả file Angular (index.html, main.js, ...)
+   ```
+   - Trình duyệt chỉ nói chuyện với 4200, nên mọi request là cùng origin và **không cần CORS**.
+   - Proxy chỉ có trong `ng serve`. Bản build chạy bằng `http-server` (4211) không có proxy, nên phải gọi thẳng 8080 và **cần CORS**. Đó là lý do có 2 file environment.
 3. Cấu hình URL của BE theo môi trường. Chạy `npx ng g environments`, rồi:
-   - `environment.development.ts`: `apiBase: ''` và `wsUrl: 'ws://localhost:4200/ws'`. Khi `ng serve`, request đi qua proxy.
-   - `environment.ts` (bản build): `apiBase: 'http://localhost:8080'` và `wsUrl: 'ws://localhost:8080/ws'`.
+   - `environment.development.ts` (dùng khi `ng serve`, đi qua proxy):
+     ```ts
+     export const environment = {
+       apiBase: '',
+       wsUrl: `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`,
+     };
+     ```
+     `location.host` là host kèm port của trang đang mở. Nhờ vậy, dù `ng serve` chạy ở port nào, WebSocket vẫn đi về đúng dev server đó. Nếu ghi cứng `ws://localhost:4200/ws` mà `ng serve` lại chạy ở port khác thì sẽ báo `WebSocket connection failed`.
+   - `environment.ts` (bản build, gọi thẳng BE): `apiBase: 'http://localhost:8080'` và `wsUrl: 'ws://localhost:8080/ws'`.
 4. Thêm `provideHttpClient(withFetch())` vào `app.config.ts`.
 5. Tạo `src/app/core/chat.service.ts`:
    ```ts
@@ -299,14 +343,26 @@ client SEND /app/rooms/general/send ─► @MessageMapping ─► MessageService
      history(roomId: string): Observable<MessageDto[]> { /* TODO: GET `${environment.apiBase}/api/rooms/${roomId}/messages` */ }
      watch(roomId: string): Observable<MessageDto> { /* TODO: rxStomp.watch('/topic/rooms/' + roomId) + JSON.parse(body) */ }
      send(roomId: string, req: SendMessageRequest): void { /* TODO: rxStomp.publish({ destination: '/app/rooms/' + roomId + '/send', body: JSON.stringify(req) }) */ }
+     errors(): Observable<WebSocketError> { /* TODO: rxStomp.watch('/user/queue/errors') + JSON.parse(body) */ }
    }
    ```
-   Để test nhanh, gọi tạm service này trong `App` và `console.log` kết quả. UI làm ở step 3.
+   Để test nhanh, gọi tạm service này trong `App` và hiển thị hoặc `console.log` kết quả. UI hoàn chỉnh làm ở step 3. Hai điểm cần làm ngay từ bây giờ:
+   - **Tải lịch sử mỗi lần kết nối**, không chỉ một lần lúc khởi động. Nếu BE đang tắt khi trang load, request lịch sử thất bại và không được gọi lại.
+     ```ts
+     this.chatService.connected$.pipe(
+       switchMap(() => this.chatService.history(roomId)),
+       takeUntilDestroyed(this.destroyRef),
+     ).subscribe(history => /* TODO: gộp vào danh sách */);
+     ```
+   - **Gộp và bỏ trùng theo `clientId`.** Cùng một tin có thể đến từ cả `history` lẫn `watch`. Viết một hàm `merge(list, incoming)` dùng chung cho cả hai luồng, rồi sắp xếp theo `createdAt`. Template dùng `track item.clientId`, nên nếu có tin trùng Angular sẽ báo lỗi `NG0955`.
 
 ### Done khi...
 - [ ] Chạy `ng serve`, mở 2 tab. Gọi `send` ở tab A thì tab B log ra tin nhắn.
 - [ ] DevTools → Network → WS → `/ws` → tab Messages thấy các frame `CONNECT`, `SUBSCRIBE`, `SEND`, `MESSAGE`.
-- [ ] Tắt BE rồi bật lại, client tự reconnect (nhờ `reconnectDelay`).
+- [ ] Tab Network chỉ thấy request tới `localhost:4200/api/...` và `ws://localhost:4200/ws`, không có request nào gọi thẳng `:8080`. Đây là dấu hiệu proxy đang chạy.
+- [ ] Tắt BE rồi bật lại, client tự reconnect (nhờ `reconnectDelay`) **và hiện lại lịch sử**. Kể cả khi refresh trang lúc BE đang tắt.
+- [ ] Không có tin nào bị trùng, kể cả sau khi reconnect.
+- [ ] Gửi `content` rỗng (tạm bỏ kiểm tra ở FE để thử): DB không có bản ghi mới, và client nhận được lỗi qua `/user/queue/errors`.
 - [ ] (Thêm) Test bằng Postman WebSocket: kết nối `ws://localhost:8080/ws` và tự gõ frame STOMP.
 
 ### Đọc thêm
@@ -570,7 +626,8 @@ BE: có tin mới ─► chọn các user KHÔNG online, khác sender ─► web
 | `GET /custom-sw.js` trả 404 | Asset trong `angular.json` khai báo sai đường dẫn, hoặc SW cũ đang được đăng ký. Vào DevTools → Application → Service Workers → **Unregister**. |
 | Sửa code rồi nhưng trình duyệt vẫn chạy bản cũ | SW đang trả bản cache. Reload 2 lần, bật "Update on reload", hoặc Clear site data. |
 | Lỗi CORS khi chạy bản build ở :4211 | Thêm origin `http://localhost:4211` vào `CorsConfig` và `setAllowedOriginPatterns`. |
-| WebSocket không kết nối được khi `ng serve` | Thiếu `"ws": true` trong `proxy.conf.json`, hoặc chưa khai báo `proxyConfig` trong `angular.json`. |
+| WebSocket không kết nối được khi `ng serve` | Thiếu `"ws": true` trong `proxy.conf.json`; `proxyConfig` đặt trong `"configurations"` thay vì `"options"`; chưa khởi động lại `ng serve` sau khi sửa proxy; hoặc `wsUrl` ghi cứng một port khác với port `ng serve` đang chạy (nên dùng `location.host`). |
+| `@SendToUser` không gửi lỗi về client | Broker chưa có `"/queue"` (`enableSimpleBroker("/topic", "/queue")`), hoặc client chưa subscribe `/user/queue/errors`. |
 | `swPush.isEnabled` = false | Đang chạy `ng serve`, đang ở cửa sổ ẩn danh (một số trình duyệt), hoặc trang không phải HTTPS/localhost. |
 | Đã cho phép thông báo nhưng không thấy notification | Windows Focus Assist / Do Not Disturb đang bật, quyền thông báo của Chrome trong Windows bị tắt, hoặc payload thiếu key `notification`. |
 | Push trả về 403 | Public key ở FE và key pair ở BE không cùng một cặp, hoặc `subject` sai format (phải là `mailto:` hoặc `https:`). |

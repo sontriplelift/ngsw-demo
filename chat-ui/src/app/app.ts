@@ -1,14 +1,68 @@
-import { Component, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { RouterOutlet } from '@angular/router';
+import { ChatService } from './core/chat.service';
+import { MessageResponse } from './model/message.model';
+import { Subscription, switchMap } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 @Component({
-  imports: [RouterOutlet],
+  imports: [RouterOutlet, CommonModule, FormsModule],
   selector: 'app-root',
   styleUrl: './app.scss',
   templateUrl: './app.html',
 })
 export class App {
+  private chatService = inject(ChatService);
+  private destroyRef = inject(DestroyRef);
+  private messageSubscription?: Subscription;
+
   protected readonly title = signal('ngsw-demo');
+
+  message = signal('');
+  listMessages = signal<MessageResponse[]>([]);
+  errorMessage = signal('');
+
+  ngOnInit() {
+    // Lấy lịch sử tin nhắn mỗi khi ws kết nối thành công
+    this.chatService.connected$.pipe(
+      switchMap(() => this.chatService.history('room1')),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe(history => {
+      this.listMessages.set(history);
+    });
+
+    // Lắng nghe tin nhắn mới qua WebSocket
+    this.messageSubscription = this.chatService.watch('room1').subscribe(message => {
+      this.listMessages.update(messages => [...messages, message]);
+    });
+
+    // Lắng nghe lỗi từ Backend
+    this.chatService.errors().pipe(
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe(error => {
+      this.errorMessage.set(error.message);
+    });
+  }
+
+  ngOnDestroy() {
+    this.messageSubscription?.unsubscribe();
+  }
+
+  sendMessage() {
+    const content = this.message().trim();
+
+    // if (!content) return;
+
+    this.chatService.send('room1', {
+      sender: 'sonnt',
+      content,
+      clientId: crypto.randomUUID()
+    });
+
+    this.message.set('');
+  }
 
   async showNotification() {
   // Kiểm tra trình duyệt hỗ trợ
