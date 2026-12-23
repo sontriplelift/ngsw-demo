@@ -29,7 +29,7 @@ Angular 22 (`chat-ui/`) + Spring Boot 4.1+ (`chat-server/`, Spring Framework 7, 
 ## Bức tranh tổng thể
 
 ```
- Trình duyệt (chat-ui)                                   chat-server (:8081)
+ Trình duyệt (chat-ui)                                   chat-server (:8080)
  ┌──────────────────────────────┐   REST /api/**        ┌──────────────────────────┐
  │ Angular app                  │ ────────────────────► │ MessageController        │
  │  ChatService (RxStomp)       │   STOMP over WS /ws   │ ChatStompController      │──► H2 (JPA)
@@ -128,7 +128,7 @@ Các lệnh dưới đây chạy bằng PowerShell, ở thư mục gốc `ngsw-d
    ```powershell
    cd chat-server; .\mvnw.cmd spring-boot:run
    ```
-   Thấy log `Started ChatServerApplication` là được (lúc này port là 8080, step 1 sẽ đổi sang 8081). Dừng bằng Ctrl+C.
+   Thấy log `Started ChatServerApplication` là được (port mặc định lúc này là 8080). Dừng bằng Ctrl+C.
 9. Viết `README.md` ở gốc, mô tả ngắn 2 project và cách chạy từng cái. Rồi commit:
    ```powershell
    git add -A; git commit -m "step 0: restructure monorepo (chat-ui + chat-server)"
@@ -149,7 +149,9 @@ Các lệnh dưới đây chạy bằng PowerShell, ở thư mục gốc `ngsw-d
 
 ## Step 1: REST API cho message
 
-**Mục tiêu:** BE có API để lưu và đọc tin nhắn theo phòng, chạy ở port **8081**, test được bằng Swagger.
+**Mục tiêu:** BE có API để lưu và đọc tin nhắn theo phòng, chạy ở port **8080**, test được bằng Swagger.
+
+> **Quy ước port của project này:** BE `8080`. `ng serve` ở `4200` (gọi BE qua proxy). Bản build chạy bằng `http-server` ở `4211` (gọi thẳng BE nên cần CORS). Port `8081` không dùng vì trên máy này đã bị một tiến trình khác chiếm. Nếu máy bạn cũng bị trùng port, đổi số port ở cả 4 nơi: `application.yaml`, `proxy.conf.json`, `environment.ts`, `ngsw-config.json`.
 
 **Khái niệm:**
 - Các tầng Controller → Service → Repository. Entity khác DTO thế nào (dùng `record` cho DTO).
@@ -162,7 +164,7 @@ Các lệnh dưới đây chạy bằng PowerShell, ở thư mục gốc `ngsw-d
 1. Đổi `application.properties` thành `application.yml`:
    ```yaml
    server:
-     port: 8081
+     port: 8080
    spring:
      datasource:
        url: jdbc:h2:file:./data/chatdb
@@ -202,12 +204,12 @@ Các lệnh dưới đây chạy bằng PowerShell, ở thư mục gốc `ngsw-d
    - `MessageController`:
      - `GET /api/rooms/{roomId}/messages` → `List<MessageDto>`
      - `POST /api/rooms/{roomId}/messages` (body `@Valid SendMessageRequest`) → `MessageDto`
-4. Tạo `config/CorsConfig.java` (implements `WebMvcConfigurer`): cho phép `/api/**` từ `http://localhost:4200` và `http://localhost:8080`.
+4. Tạo `config/CorsConfig.java` (implements `WebMvcConfigurer`): cho phép `/api/**` từ `http://localhost:4200` và `http://localhost:4211`.
    - `ng serve` đi qua proxy (step 2) nên không cần CORS.
-   - Bản build serve bằng `http-server` ở `:8080` thì **cần** CORS.
+   - Bản build serve bằng `http-server` ở `:4211` thì **cần** CORS.
 
 ### Done khi...
-- [ ] http://localhost:8081/swagger-ui.html hiện ra 2 API.
+- [ ] http://localhost:8080/swagger-ui.html hiện ra 2 API.
 - [ ] POST một tin, rồi GET lại thấy tin đó.
 - [ ] POST 2 lần với cùng `clientId` thì chỉ có 1 bản ghi (kiểm tra trong `/h2-console`, JDBC URL `jdbc:h2:file:./data/chatdb`).
 - [ ] Gửi `content` rỗng thì nhận lỗi 400.
@@ -273,14 +275,14 @@ client SEND /app/rooms/general/send ─► @MessageMapping ─► MessageService
 2. Tạo `chat-ui/proxy.conf.json`:
    ```json
    {
-     "/api": { "target": "http://localhost:8081", "secure": false },
-     "/ws":  { "target": "http://localhost:8081", "secure": false, "ws": true }
+     "/api": { "target": "http://localhost:8080", "secure": false },
+     "/ws":  { "target": "http://localhost:8080", "secure": false, "ws": true }
    }
    ```
    Trong `angular.json`, ở `architect.serve`, thêm `"options": { "proxyConfig": "proxy.conf.json" }`.
 3. Cấu hình URL của BE theo môi trường. Chạy `npx ng g environments`, rồi:
    - `environment.development.ts`: `apiBase: ''` và `wsUrl: 'ws://localhost:4200/ws'`. Khi `ng serve`, request đi qua proxy.
-   - `environment.ts` (bản build): `apiBase: 'http://localhost:8081'` và `wsUrl: 'ws://localhost:8081/ws'`.
+   - `environment.ts` (bản build): `apiBase: 'http://localhost:8080'` và `wsUrl: 'ws://localhost:8080/ws'`.
 4. Thêm `provideHttpClient(withFetch())` vào `app.config.ts`.
 5. Tạo `src/app/core/chat.service.ts`:
    ```ts
@@ -305,7 +307,7 @@ client SEND /app/rooms/general/send ─► @MessageMapping ─► MessageService
 - [ ] Chạy `ng serve`, mở 2 tab. Gọi `send` ở tab A thì tab B log ra tin nhắn.
 - [ ] DevTools → Network → WS → `/ws` → tab Messages thấy các frame `CONNECT`, `SUBSCRIBE`, `SEND`, `MESSAGE`.
 - [ ] Tắt BE rồi bật lại, client tự reconnect (nhờ `reconnectDelay`).
-- [ ] (Thêm) Test bằng Postman WebSocket: kết nối `ws://localhost:8081/ws` và tự gõ frame STOMP.
+- [ ] (Thêm) Test bằng Postman WebSocket: kết nối `ws://localhost:8080/ws` và tự gõ frame STOMP.
 
 ### Đọc thêm
 - Spring STOMP: https://docs.spring.io/spring-framework/reference/web/websocket/stomp.html
@@ -377,9 +379,9 @@ client SEND /app/rooms/general/send ─► @MessageMapping ─► MessageService
 
 > Service Worker **chỉ chạy ở bản build production**, vì `isDevMode()` = true khi chạy `ng serve`. Cách test:
 > ```powershell
-> cd chat-ui; npx ng build; npx http-server dist/ngsw-demo/browser -p 8080 -c-1
+> cd chat-ui; npx ng build; npx http-server dist/ngsw-demo/browser -p 4211 -c-1
 > ```
-> Rồi mở http://localhost:8080. Muốn reset thì vào DevTools → Application → Storage → **Clear site data**.
+> Rồi mở http://localhost:4211. Muốn reset thì vào DevTools → Application → Storage → **Clear site data**.
 
 ### Việc cần làm (chat-ui)
 
@@ -388,7 +390,7 @@ client SEND /app/rooms/general/send ─► @MessageMapping ─► MessageService
    "dataGroups": [
      {
        "name": "api-messages",
-       "urls": ["/api/**", "http://localhost:8081/api/**"],
+       "urls": ["/api/**", "http://localhost:8080/api/**"],
        "cacheConfig": { "strategy": "freshness", "maxSize": 100, "maxAge": "1d", "timeout": "3s" }
      }
    ]
@@ -554,7 +556,7 @@ BE: có tin mới ─► chọn các user KHÔNG online, khác sender ─► web
 - **Install prompt:** bắt sự kiện `beforeinstallprompt` rồi hiện nút "Cài app". Kiểm tra manifest ở DevTools → Application → Manifest.
 - **Badge:** gọi `navigator.setAppBadge(unreadCount)` khi có tin chưa đọc (chỉ có tác dụng khi app đã được cài).
 - **Test trên điện thoại** (bắt buộc HTTPS):
-  - Chạy `cloudflared tunnel --url http://localhost:8080` cho FE và một tunnel nữa cho BE, rồi cập nhật `environment.ts` và CORS theo URL tunnel.
+  - Chạy `cloudflared tunnel --url http://localhost:4211` cho FE và một tunnel nữa cho BE, rồi cập nhật `environment.ts` và CORS theo URL tunnel.
   - iOS: phải "Add to Home Screen" thì mới nhận được Web Push (iOS 16.4 trở lên).
 - **Deploy:** FE lên Cloudflare Pages hoặc Netlify (nhớ cấu hình SPA fallback về `index.html`). BE lên Render free tier. H2 file sẽ mất dữ liệu khi server khởi động lại, nên muốn giữ dữ liệu thì chuyển sang PostgreSQL.
 
@@ -567,7 +569,7 @@ BE: có tin mới ─► chọn các user KHÔNG online, khác sender ─► web
 | Không thấy Service Worker khi chạy `ng serve` | Bình thường, vì `enabled: !isDevMode()`. Hãy test bằng bản build và `http-server`. |
 | `GET /custom-sw.js` trả 404 | Asset trong `angular.json` khai báo sai đường dẫn, hoặc SW cũ đang được đăng ký. Vào DevTools → Application → Service Workers → **Unregister**. |
 | Sửa code rồi nhưng trình duyệt vẫn chạy bản cũ | SW đang trả bản cache. Reload 2 lần, bật "Update on reload", hoặc Clear site data. |
-| Lỗi CORS khi chạy bản build ở :8080 | Thêm origin `http://localhost:8080` vào `CorsConfig` và `setAllowedOriginPatterns`. |
+| Lỗi CORS khi chạy bản build ở :4211 | Thêm origin `http://localhost:4211` vào `CorsConfig` và `setAllowedOriginPatterns`. |
 | WebSocket không kết nối được khi `ng serve` | Thiếu `"ws": true` trong `proxy.conf.json`, hoặc chưa khai báo `proxyConfig` trong `angular.json`. |
 | `swPush.isEnabled` = false | Đang chạy `ng serve`, đang ở cửa sổ ẩn danh (một số trình duyệt), hoặc trang không phải HTTPS/localhost. |
 | Đã cho phép thông báo nhưng không thấy notification | Windows Focus Assist / Do Not Disturb đang bật, quyền thông báo của Chrome trong Windows bị tắt, hoặc payload thiếu key `notification`. |

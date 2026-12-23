@@ -19,7 +19,7 @@ public class Message {
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
 
-  @Column(nullable = false)
+  @Column(name = "room_id", nullable = false)
   private String roomId;
 
   @Column(nullable = false)

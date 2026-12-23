@@ -40,7 +40,7 @@ public class MessageService {
     return messageMapper.toResponse(savedMessage);
   }
 
-  @Transactional
+  @Transactional(readonly = true)
   public List<MessageResponse> history(String roomId) {
     return messageRepository.findTop50ByRoomIdOrderByCreatedAtDesc(roomId)
       .reversed()
