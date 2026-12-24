@@ -1,0 +1,61 @@
+<div class="chat-container">
+  <header class="chat-header">
+    <div class="chat-header__info">
+      <h2>Phòng chat</h2>
+      <div
+        class="connection-status"
+        [class.connection-status--online]="isConnected()"
+        [class.connection-status--offline]="!isConnected()"
+      >
+        <span class="status-dot"></span>
+        {{ isConnected() ? 'Online' : 'Offline' }}
+      </div>
+    </div>
+  </header>
+
+  <!-- Khu vực hiển thị tin nhắn -->
+  <main class="chat-messages" #messageContainer>
+    @if (listMessages().length === 0) {
+      <div class="empty-state">Chưa có tin nhắn nào. Hãy bắt đầu cuộc trò chuyện!</div>
+    }
+
+    @for (item of listMessages(); track item.clientId) {
+      <div class="message-row" [class.message-row--own]="isOwnMessage(item)">
+        <div class="message-bubble" [class.message-bubble--own]="isOwnMessage(item)">
+          @if (!isOwnMessage(item)) {
+            <div class="message-sender">
+              {{ item.sender }}
+            </div>
+          }
+
+          <div class="message-content">
+            {{ item.content }}
+          </div>
+
+          <div class="message-time" [class.message-time--own]="isOwnMessage(item)">
+            {{ item.createdAt }}
+          </div>
+        </div>
+      </div>
+    }
+  </main>
+
+  <!-- Hiển thị lỗi -->
+  @if (errorMessage()) {
+    <div class="chat-error">
+      {{ errorMessage() }}
+    </div>
+  }
+
+  <!-- Khu vực nhập tin nhắn -->
+  <form class="chat-input" (ngSubmit)="sendMessage()">
+    <textarea
+      placeholder="Nhập tin nhắn..."
+      rows="1"
+      [value]="message()"
+      (input)="message.set($any($event.target).value)"
+    ></textarea>
+
+    <button type="submit" [disabled]="!message().trim()">Gửi</button>
+  </form>
+</div>

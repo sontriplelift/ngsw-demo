@@ -1,0 +1,20 @@
+
+<div class="rooms-container">
+  <h2>Danh sách phòng chat</h2>
+
+  <ol>
+    @for (room of rooms; track room.id) {
+      <li>
+        <a
+          class="room-item"
+          [routerLink]="['/rooms', room.id]"
+        >
+          <div class="room-info">
+            <h3>{{ room.name }}</h3>
+            <p>{{ room.description }}</p>
+          </div>
+        </a>
+      </li>
+    }
+  </ol>
+</div>
