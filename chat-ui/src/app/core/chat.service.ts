@@ -10,6 +10,7 @@ export class ChatService {
   private http = inject(HttpClient);
   private rxStomp = new RxStomp();
   readonly connected$ = this.rxStomp.connected$;
+  readonly state$ = this.rxStomp.connectionState$;
 
   constructor() {
     this.rxStomp.configure({ brokerURL: environment.wsUrl, reconnectDelay: 3000 });

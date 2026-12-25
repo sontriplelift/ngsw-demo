@@ -392,7 +392,9 @@ client SEND /app/rooms/general/send ─► @MessageMapping ─► MessageService
 
    Trong `app.config.ts`, thêm `provideRouter(routes, withComponentInputBinding())`.
 2. Tạo component: `npx ng g c pages/rooms` và `npx ng g c pages/chat`.
-3. Tên người dùng: lần đầu vào thì hỏi tên, lưu vào `localStorage`. Tạo `core/user.service.ts` để giữ tên này trong một signal.
+3. Tên người dùng: lần đầu vào thì hỏi tên, lưu vào `sessionStorage`. Tạo `core/user.service.ts` để giữ tên này trong một signal, khởi tạo bằng `signal(sessionStorage.getItem('username') ?? '')`. Khi chưa có tên thì không cho gửi tin, vì BE sẽ trả lỗi `sender` rỗng.
+   > **Vì sao `sessionStorage` mà không dùng `localStorage`?** `localStorage` dùng chung cho mọi tab cùng origin, nên 2 tab sẽ thành cùng một user. `sessionStorage` riêng cho từng tab, vẫn còn khi reload và mất khi đóng tab. Như vậy mỗi tab giữ được tên riêng và reload không mất tên.
+   > Khi test 2 user, mở tab mới rồi gõ URL. Đừng dùng "Duplicate tab", vì Chrome chép luôn `sessionStorage` sang tab mới.
 4. `ChatPage`:
    ```ts
    id = input.required<string>();                 // lấy từ route param :id
@@ -402,14 +404,20 @@ client SEND /app/rooms/general/send ─► @MessageMapping ─► MessageService
    // TODO: form gửi tin: tạo clientId = crypto.randomUUID()
    // TODO: tự cuộn xuống cuối khi có tin mới; tin của mình hiển thị khác màu
    ```
-5. Hiện trạng thái kết nối (online/offline) lấy từ `connected$`.
+5. Hiện trạng thái kết nối (online/offline) lấy từ `connectionState$`, **không lấy từ `connected$`**. `connected$` của rx-stomp chỉ phát ra khi trạng thái là `OPEN` (nó là `connectionState$.pipe(filter(s => s === OPEN))`), nên không bao giờ báo được Offline. `connected$` chỉ dùng để kích hoạt tải lại lịch sử.
+   ```ts
+   isConnected = toSignal(
+     this.chatService.state$.pipe(map(s => s === RxStompState.OPEN)),  // state$ = rxStomp.connectionState$
+     { initialValue: false },
+   );
+   ```
 6. (Tuỳ chọn) Có thể dùng Angular Material hoặc tự viết SCSS đơn giản. Không cần đẹp, cần dùng được.
 
 ### Done khi...
 - [ ] Chuyển qua lại giữa các phòng không bị lẫn tin, và không bị subscribe trùng (mỗi tin chỉ hiện 1 lần).
 - [ ] 2 tab với 2 tên khác nhau chat realtime được với nhau.
-- [ ] Reload trang vẫn thấy lịch sử.
-- [ ] Có báo trạng thái kết nối khi tắt BE.
+- [ ] Reload trang vẫn thấy lịch sử và vẫn giữ tên của tab đó.
+- [ ] Đang Online, tắt BE thì chuyển sang Offline **mà không cần reload**. Bật lại BE thì tự về Online.
 
 ### Đọc thêm
 - Signals: https://angular.dev/guide/signals

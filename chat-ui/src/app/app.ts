@@ -1,11 +1,7 @@
-import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { RouterOutlet } from '@angular/router';
-import { catchError, of, switchMap } from 'rxjs';
-import { ChatService } from './core/chat.service';
-import { MessageResponse } from './model/message.model';
-import { UserService } from './core/user.service';
+import { Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterOutlet } from '@angular/router';
+import { UserService } from './core/user.service';
 
 @Component({
   imports: [RouterOutlet, FormsModule],
@@ -14,11 +10,7 @@ import { FormsModule } from '@angular/forms';
   templateUrl: './app.html',
 })
 export class App {
-  private chatService = inject(ChatService);
-  private destroyRef = inject(DestroyRef);
   private userService = inject(UserService);
-
-  protected readonly title = signal('ngsw-demo');
 
   username = this.userService.username;
   inputUsername = '';

@@ -1,7 +1,11 @@
 <div class="chat-container">
   <header class="chat-header">
+    <a routerLink="/rooms" class="back-link">
+      <span>←</span> Quay lại danh sách phòng
+    </a>
+
     <div class="chat-header__info">
-      <h2>Phòng chat</h2>
+      <h2>Phòng chat: {{ id() }}</h2>
       <div
         class="connection-status"
         [class.connection-status--online]="isConnected()"
@@ -33,7 +37,7 @@
           </div>
 
           <div class="message-time" [class.message-time--own]="isOwnMessage(item)">
-            {{ item.createdAt }}
+            {{ item.createdAt | date: 'HH:mm'}}
           </div>
         </div>
       </div>
@@ -56,6 +60,6 @@
       (input)="message.set($any($event.target).value)"
     ></textarea>
 
-    <button type="submit" [disabled]="!message().trim()">Gửi</button>
+    <button type="submit" [disabled]="!message().trim() || !userService.username()">Gửi</button>
   </form>
 </div>
