@@ -1,10 +1,11 @@
 export interface MessageResponse {
-  id: number;
+  id?: number;
   content: string;
   roomId: string;
   sender: string;
   createdAt: string;
   clientId: string;
+  status?: 'sending' | 'sent' | 'failed';
 }
 
 export interface SendMessageRequest {

@@ -4,6 +4,7 @@ import { RxStomp } from '@stomp/rx-stomp';
 import { environment } from '../../environments/environment';
 import { map, Observable } from 'rxjs';
 import { MessageResponse, SendMessageRequest, WebSocketError } from '../model/message.model';
+import { OutboxEntity } from './offline-db';
 
 @Injectable({ providedIn: 'root' })
 export class ChatService {
@@ -38,5 +39,17 @@ export class ChatService {
     return this.rxStomp
       .watch('/user/queue/errors')
       .pipe(map((message) => JSON.parse(message.body) as WebSocketError));
+  }
+
+  sendViaRest(message: OutboxEntity) {
+    console.log(1111, environment.apiBase)
+    return this.http.post<MessageResponse>(
+      `${environment.apiBase}/api/rooms/${message.roomId}/messages`, 
+      {
+        sender: message.sender,
+        content: message.content,
+        clientId: message.clientId
+      }
+    );
   }
 }

@@ -1,4 +1,22 @@
 <div class="app-container">
+  @if (updateService.hasUpdate()) {
+    <div class="update-banner">
+      <span>Có phiên bản mới của ứng dụng.</span>
+      <button (click)="updateService.activateUpdate()">
+        Cập nhật ngay
+      </button>
+    </div>
+  }
+
+  @if (updateService.unrecoverableError()) {
+    <div class="update-banner error">
+      <span>Ứng dụng gặp lỗi. Vui lòng tải lại trang.</span>
+      <button (click)="updateService.activateUpdate()">
+        Tải lại
+      </button>
+    </div>
+  }
+
   <div class="user-info">
     <label>Nhập username:</label>
     <input type="text" [(ngModel)]="inputUsername" />

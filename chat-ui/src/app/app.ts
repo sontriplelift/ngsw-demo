@@ -2,6 +2,7 @@ import { Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterOutlet } from '@angular/router';
 import { UserService } from './core/user.service';
+import { UpdateService } from './core/update.service';
 
 @Component({
   imports: [RouterOutlet, FormsModule],
@@ -11,6 +12,7 @@ import { UserService } from './core/user.service';
 })
 export class App {
   private userService = inject(UserService);
+  protected updateService = inject(UpdateService);
 
   username = this.userService.username;
   inputUsername = '';
