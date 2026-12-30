@@ -30,6 +30,7 @@ import { UserService } from '../../core/user.service';
 import { MessageResponse } from '../../model/message.model';
 import { OfflineStorageService } from '../../core/offline-storage.service';
 import { OutboxEntity } from '../../core/offline-db';
+import { HttpErrorResponse } from '@angular/common/http';
 
 @Component({
   imports: [FormsModule, DatePipe, RouterLink],
@@ -64,28 +65,6 @@ export class Chat {
   private isFlushing = false;
 
   constructor() {
-    // toObservable(this.id)
-    //   .pipe(
-    //     switchMap((roomId) => {
-    //       // đổi phòng: xóa ngay
-    //       this.listMessages.set([]);
-    //       return merge(
-    //         // mỗi lần (re)connect: tải lịch sử
-    //         this.chatService.connected$.pipe(
-    //           switchMap(() => this.chatService.history(roomId).pipe(catchError(() => of([])))),
-    //         ),
-    //         // lắng nghe tin nhắn mới
-    //         this.chatService.watch(roomId).pipe(map((m) => [m])),
-    //       );
-    //     }),
-    //     // takeUntilDestroyed() không truyền DestroyRef chỉ hoạt động khi được gọi trong
-    //     // Injection Context. Ví dụ constructor hoặc field initializer
-    //     takeUntilDestroyed(),
-    //   )
-    //   .subscribe((batch) => {
-    //     this.listMessages.update((list) => this.mergeMessages(list, batch));
-    //   });
-
     toObservable(this.id)
       .pipe(
         switchMap((roomId) => {
@@ -93,9 +72,21 @@ export class Chat {
           this.listMessages.set([]);
 
           // 1. Đọc dữ liệu local trước
-          const localMessages$ = from(this.offlineStorage.getMessages(roomId)).pipe(
-            tap((messages) => {
-              this.listMessages.set(messages);
+          const localMessages$ = from(
+            Promise.all([
+              this.offlineStorage.getMessages(roomId),
+              this.offlineStorage.getOutboxMessages(roomId),
+            ]),
+          ).pipe(
+            tap(([messages, outboxMessages]) => {
+              const pendingMessages = outboxMessages.map((message) => ({
+                ...message,
+                status: 'sending' as const,
+              }));
+
+              this.listMessages.update((current) =>
+                this.mergeMessages(current, [...messages, ...pendingMessages]),
+              );
             }),
 
             // 2. Sau khi đọc local, bắt đầu tải lịch sử từ API
@@ -104,14 +95,19 @@ export class Chat {
                 // Tải ngay lần đầu
                 of(null),
                 // Tải lại mỗi lần STOMP reconnect
-                this.chatService.connected$,
+                this.chatService.connected$
               ).pipe(
                 switchMap(() => this.chatService.history(roomId).pipe(catchError(() => of(null)))),
                 // 3. Lưu dữ liệu API vào IndexedDB
                 concatMap(async (messages) => {
                   if (!messages) return [];
 
-                  await this.offlineStorage.saveMessages(messages);
+                  await this.offlineStorage.saveMessages(
+                    messages.map((message) => ({
+                      ...message,
+                      roomId,
+                    })),
+                  );
 
                   return messages;
                 }),
@@ -123,6 +119,7 @@ export class Chat {
           const realtimeMessages$ = this.chatService.watch(roomId).pipe(
             concatMap(async (message) => {
               await this.offlineStorage.saveMessage(message);
+              await this.offlineStorage.removeFromOutbox(message.clientId); // BE đã lưu -> xong
 
               return [message];
             }),
@@ -176,27 +173,12 @@ export class Chat {
       });
   }
 
-  // sendMessage() {
-  //   this.errorMessage.set('');
-  //   const content = this.message().trim();
-
-  //   if (!content) return;
-
-  //   this.chatService.send(this.id(), {
-  //     sender: this.userService.username(),
-  //     content,
-  //     clientId: crypto.randomUUID(),
-  //   });
-
-  //   this.message.set('');
-  // }
-
   async sendMessage(): Promise<void> {
     this.errorMessage.set('');
 
     const content = this.message().trim();
 
-    if (!content) return;
+    if (!content || !this.userService.username()) return;
 
     const newMessage: OutboxEntity = {
       clientId: crypto.randomUUID(),
@@ -268,9 +250,15 @@ export class Chat {
             ),
           );
         } catch (error) {
-          // Không xóa tin thất bại khỏi Outbox
-          // Dừng để thử lại sau
-          break;
+          if (error instanceof HttpErrorResponse && error.status >= 400 && error.status < 500) {
+            // Dữ liệu sai: gửi lại cũng vô ích -> bỏ khỏi outbox, đánh dấu failed
+            await this.offlineStorage.removeFromOutbox(message.clientId);
+            this.listMessages.update((list) =>
+              list.map((m) => (m.clientId === message.clientId ? { ...m, status: 'failed' } : m)),
+            );
+            continue;
+          }
+          break; // mất mạng / 5xx -> giữ lại Outbox, thử lần sau
         }
       }
     } finally {

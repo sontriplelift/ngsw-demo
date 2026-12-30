@@ -37,6 +37,13 @@ export class OfflineStorageService {
     return offlineDb.outbox.put(message);
   }
 
+  getOutboxMessages(roomId: string) {
+    return offlineDb.outbox
+      .where('roomId')
+      .equals(roomId)
+      .toArray();
+  }
+
   getAllPendingMessages() {
     return offlineDb.outbox
       .orderBy('createdAt')

@@ -35,7 +35,7 @@ export class UpdateService {
     });
 
     // Kiểm tra ngay khi ứng dụng khởi tạo
-    this.swUpdate.checkForUpdate();
+    this.swUpdate.checkForUpdate().catch(() => {});
   }
 
   activateUpdate(): void {

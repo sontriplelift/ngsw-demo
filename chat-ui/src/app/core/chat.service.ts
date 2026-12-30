@@ -42,7 +42,6 @@ export class ChatService {
   }
 
   sendViaRest(message: OutboxEntity) {
-    console.log(1111, environment.apiBase)
     return this.http.post<MessageResponse>(
       `${environment.apiBase}/api/rooms/${message.roomId}/messages`, 
       {
