@@ -11,6 +11,7 @@ import com.example.chat.dto.MessageResponse;
 import com.example.chat.dto.SendMessageRequest;
 import com.example.chat.entity.Message;
 import com.example.chat.mapper.MessageMapper;
+import com.example.chat.push.PushNotificationService;
 import com.example.chat.repository.MessageRepository;
 
 @Service
@@ -19,15 +20,18 @@ public class MessageService {
   private final MessageRepository messageRepository;
   private final MessageMapper messageMapper;
   private final SimpMessagingTemplate simpMessagingTemplate;
+  private final PushNotificationService pushNotificationService;
 
   public MessageService(
     MessageRepository messageRepository,
     MessageMapper messageMapper,
-    SimpMessagingTemplate simpMessagingTemplate
+    SimpMessagingTemplate simpMessagingTemplate,
+    PushNotificationService pushNotificationService
   ) {
     this.messageRepository = messageRepository;
     this.messageMapper = messageMapper;
     this.simpMessagingTemplate = simpMessagingTemplate;
+    this.pushNotificationService = pushNotificationService;
   }
 
   @Transactional
@@ -49,6 +53,9 @@ public class MessageService {
         "/topic/rooms/" + roomId,
         messageResponse
     );
+
+    // push cho người đang offline. @Async nên dòng này trả về ngay.
+    pushNotificationService.notifyNewMessage(messageResponse);
 
     return messageResponse;
   }

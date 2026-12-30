@@ -25,6 +25,16 @@
     <h4>Username của bạn là: {{ username() }}</h4>
   </div>
 
+  @if (pushService.isEnabled) {
+    @if (pushService.isSubscribed()) {
+      <button (click)="disableNotification()">Tắt thông báo</button>
+    } @else {
+      <button (click)="enableNotification()" [disabled]="!username()">Bật thông báo</button>
+    }
+  } @else {
+    <small>Thông báo chỉ có ở bản build production (cổng 4211).</small>
+  }
+
   <main class="app-content">
     <router-outlet />
   </main>

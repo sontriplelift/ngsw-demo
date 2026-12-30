@@ -3,6 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { RouterOutlet } from '@angular/router';
 import { UserService } from './core/user.service';
 import { UpdateService } from './core/update.service';
+import { PushService } from './core/push.service';
+import { ChatService } from './core/chat.service';
 
 @Component({
   imports: [RouterOutlet, FormsModule],
@@ -13,43 +15,44 @@ import { UpdateService } from './core/update.service';
 export class App {
   private userService = inject(UserService);
   protected updateService = inject(UpdateService);
+  protected pushService = inject(PushService);
+
+  // Inject ở root để WebSocket kết nối ngay khi mở app, ở mọi trang.
+  // Nhờ vậy BE biết user đang online (presence) kể cả khi chưa vào phòng nào.
+  private chatService = inject(ChatService);
 
   username = this.userService.username;
   inputUsername = '';
 
-  saveUsername() {
+  async saveUsername() {
+    if (!this.inputUsername.trim()) return;
     this.userService.setUsername(this.inputUsername);
     this.inputUsername = '';
+    // Trình duyệt đã bật thông báo: POST lại để BE cập nhật username (upsert theo endpoint).
+    // Không hỏi lại quyền, vì requestSubscription trả về subscription có sẵn.
+    if (this.pushService.isSubscribed()) {
+      await this.enableNotification();
+    }
   }
 
-  async showNotification() {
-    // Kiểm tra trình duyệt hỗ trợ
-    if (!('Notification' in window)) {
-      console.log('Browser không hỗ trợ Notification');
-      return;
+  async enableNotification() {
+    try {
+      await this.pushService.enable();
+    } catch (e) {
+      const err = e as DOMException;
+      if (err.name === 'NotAllowedError')
+        alert('Bạn đã chặn thông báo, hãy mở lại trong cài đặt trình duyệt');
+      else alert('Không bật được thông báo: ' + err.message);
     }
-
-    // Xin quyền notification
-    const permission = await Notification.requestPermission();
-
-    if (permission !== 'granted') {
-      console.log('Chưa được cấp quyền notification');
-      return;
-    }
-
-    // Lấy Service Worker registration
-    const registration = await navigator.serviceWorker.ready;
-
-    // Hiển thị notification
-    await registration.showNotification('Angular Notification', {
-      body: 'Đây là notification được tạo trực tiếp từ Angular!',
-      icon: '/assets/icons/icon-192x192.png',
-      badge: '/assets/icons/icon-192x192.png',
-      tag: 'angular-test',
-      data: {
-        url: '/dashboard',
-      },
-      requireInteraction: true,
-    });
   }
+
+  async disableNotification() {
+    try {
+      await this.pushService.disable();
+    } catch (e) {
+      const err = e as DOMException;
+      alert('Không tắt được thông báo: ' + err.message);
+    }
+  }
+
 }

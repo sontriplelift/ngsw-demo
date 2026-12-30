@@ -15,3 +15,7 @@ spring:
     console:
       enabled: true
       path: /h2-console
+vapid:
+  public-key: ${VAPID_PUBLIC_KEY}
+  private-key: ${VAPID_PRIVATE_KEY}
+  subject: mailto:you@example.com
